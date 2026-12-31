@@ -4,7 +4,13 @@
 # License: GNU GPL v3.0
 # ==============================================================================
 
-param([switch]$TrustedInstaller)
+param([switch]$TrustedInstaller, [string]$UserSid = "", [string]$UserProfile = "", [string]$UserTemp = "", [string]$UserLocalAppData = "")
+if (!$UserSid) { $UserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }
+if (!$UserProfile) { $UserProfile = $env:USERPROFILE }
+if (!$UserTemp) { $UserTemp = $env:TEMP }
+if (!$UserLocalAppData) { $UserLocalAppData = $env:LOCALAPPDATA }
+$UserHive = "Registry::HKEY_USERS\$UserSid"
+$PassArgs = "-TrustedInstaller -UserSid '$UserSid' -UserProfile '$UserProfile' -UserTemp '$UserTemp' -UserLocalAppData '$UserLocalAppData'"
 
 # First: install gsudo (gerardog.gsudo) from winget, then relaunch as TrustedInstaller (gsudo --ti)
 if (!$TrustedInstaller) {
@@ -12,7 +18,7 @@ if (!$TrustedInstaller) {
     if (!$gsudo) {
         Write-Host "Installing gsudo from winget..." -ForegroundColor Yellow
         try {
-            winget install --id gerardog.gsudo -e --accept-source-agreements --accept-package-agreements --silent
+            winget install --id gerardog.gsudo -e --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity
             $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
             $gsudo = Get-Command gsudo -ErrorAction SilentlyContinue
             if (!$gsudo -and (Test-Path "$env:ProgramFiles\gsudo\gsudo.exe")) { $gsudo = [pscustomobject]@{ Source = "$env:ProgramFiles\gsudo\gsudo.exe" } }
@@ -23,20 +29,22 @@ if (!$TrustedInstaller) {
         if ($found) { $gsudo = [pscustomobject]@{ Source = $found.FullName } }
     }
     if ($gsudo) {
-        Write-Host "Relaunching as TrustedInstaller (gsudo --ti)..." -ForegroundColor Yellow
-        & $gsudo.Source --ti powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSCommandPath" -TrustedInstaller
+        Write-Host "Relaunching as TrustedInstaller (gsudo --ti cmd)..." -ForegroundColor Yellow
+        & $gsudo.Source --ti cmd.exe /k powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$PSCommandPath' $PassArgs"
         if ($LASTEXITCODE -eq 999) {
-            Write-Host "NOTE: gsudo --ti failed - continuing with normal Administrator mode." -ForegroundColor Red
+            Write-Host "NOTE: gsudo --ti failed. This tool must run as TrustedInstaller - exiting." -ForegroundColor Red
+            Pause; exit
         } else { exit }
     } else {
-        Write-Host "NOTE: gsudo install failed - continuing with normal Administrator mode." -ForegroundColor Red
+        Write-Host "NOTE: gsudo install failed. This tool must run as TrustedInstaller (gsudo --ti) - exiting." -ForegroundColor Red
+        Pause; exit
     }
 }
 
 # Check for Administrator Privileges (fallback if gsudo failed)
 if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host "Requesting Administrator privileges..." -ForegroundColor Yellow
-    Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -TrustedInstaller" -Verb RunAs
+    Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -Command `"& '$PSCommandPath' $PassArgs`"" -Verb RunAs
     exit
 }
 
@@ -86,10 +94,11 @@ function Remove-Bloatware {
         "Microsoft.549981C3F5F10" # Cortana
     )
 
+    $Provisioned = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue
     foreach ($App in $BloatApps) {
         Write-Host " -> Checking $App..." -ForegroundColor Gray
-        Get-AppxPackage -Name $App -AllUsers | Remove-AppxPackage -ErrorAction SilentlyContinue
-        Get-AppxProvisionedPackage -Online | Where-Object DisplayName -Like $App | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue
+        Get-AppxPackage -Name $App -AllUsers -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue
+        $Provisioned | Where-Object DisplayName -EQ $App | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue
     }
     Write-Host "[+] Bloatware cleanup completed! (Edge & MS Store untouched)" -ForegroundColor Green
 }
@@ -107,13 +116,13 @@ function Disable-Telemetry {
     # Registry Tweaks for Privacy & Telemetry
     $RegPaths = @(
         @{Path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection"; Name="AllowTelemetry"; Value=0},
-        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo"; Name="Enabled"; Value=0},
+        @{Path="$UserHive\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo"; Name="Enabled"; Value=0},
         @{Path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"; Name="PublishUserActivities"; Value=0},
         @{Path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"; Name="UploadUserActivities"; Value=0},
-        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Privacy"; Name="TailoredExperiencesWithDiagnosticDataEnabled"; Value=0},
-        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name="SubscribedContent-338388Enabled"; Value=0},
-        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name="SubscribedContent-338389Enabled"; Value=0},
-        @{Path="HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer"; Name="DisableSearchBoxSuggestions"; Value=1}
+        @{Path="$UserHive\SOFTWARE\Microsoft\Windows\CurrentVersion\Privacy"; Name="TailoredExperiencesWithDiagnosticDataEnabled"; Value=0},
+        @{Path="$UserHive\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name="SubscribedContent-338388Enabled"; Value=0},
+        @{Path="$UserHive\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name="SubscribedContent-338389Enabled"; Value=0},
+        @{Path="$UserHive\SOFTWARE\Policies\Microsoft\Windows\Explorer"; Name="DisableSearchBoxSuggestions"; Value=1}
     )
 
     foreach ($Reg in $RegPaths) {
@@ -128,10 +137,10 @@ function Clean-SystemCache {
     Write-Host "`n[*] Cleaning Temp, Prefetch & System Cache..." -ForegroundColor Cyan
 
     $Folders = @(
-        "$env:TEMP\*",
+        "$UserTemp\*",
         "$env:windir\Temp\*",
         "$env:windir\Prefetch\*",
-        "$env:LOCALAPPDATA\Microsoft\Windows\INetCache\*"
+        "$UserLocalAppData\Microsoft\Windows\INetCache\*"
     )
 
     foreach ($Folder in $Folders) {
@@ -151,13 +160,13 @@ function Restore-Defaults {
     Set-Service -Name "dmwappushservice" -StartupType Manual -ErrorAction SilentlyContinue
     $UndoRegs = @(
         @{Path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection"; Name="AllowTelemetry"},
-        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo"; Name="Enabled"},
+        @{Path="$UserHive\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo"; Name="Enabled"},
         @{Path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"; Name="PublishUserActivities"},
         @{Path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"; Name="UploadUserActivities"},
-        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Privacy"; Name="TailoredExperiencesWithDiagnosticDataEnabled"},
-        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name="SubscribedContent-338388Enabled"},
-        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name="SubscribedContent-338389Enabled"},
-        @{Path="HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer"; Name="DisableSearchBoxSuggestions"}
+        @{Path="$UserHive\SOFTWARE\Microsoft\Windows\CurrentVersion\Privacy"; Name="TailoredExperiencesWithDiagnosticDataEnabled"},
+        @{Path="$UserHive\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name="SubscribedContent-338388Enabled"},
+        @{Path="$UserHive\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name="SubscribedContent-338389Enabled"},
+        @{Path="$UserHive\SOFTWARE\Policies\Microsoft\Windows\Explorer"; Name="DisableSearchBoxSuggestions"}
     )
     foreach ($Reg in $UndoRegs) {
         Remove-ItemProperty -Path $Reg.Path -Name $Reg.Name -ErrorAction SilentlyContinue
