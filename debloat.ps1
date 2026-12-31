@@ -18,10 +18,16 @@ if (!$TrustedInstaller) {
             if (!$gsudo -and (Test-Path "$env:ProgramFiles\gsudo\gsudo.exe")) { $gsudo = [pscustomobject]@{ Source = "$env:ProgramFiles\gsudo\gsudo.exe" } }
         } catch { $gsudo = $null }
     }
+    if (!$gsudo) {
+        $found = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter gsudo.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($found) { $gsudo = [pscustomobject]@{ Source = $found.FullName } }
+    }
     if ($gsudo) {
         Write-Host "Relaunching as TrustedInstaller (gsudo --ti)..." -ForegroundColor Yellow
         & $gsudo.Source --ti powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSCommandPath" -TrustedInstaller
-        exit
+        if ($LASTEXITCODE -eq 999) {
+            Write-Host "NOTE: gsudo --ti failed - continuing with normal Administrator mode." -ForegroundColor Red
+        } else { exit }
     } else {
         Write-Host "NOTE: gsudo install failed - continuing with normal Administrator mode." -ForegroundColor Red
     }
@@ -37,7 +43,7 @@ if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]:
 function Show-Header {
     Clear-Host
     Write-Host "==========================================================" -ForegroundColor Cyan
-    Write-Host "   Windows Safe Debloater & Optimizer — by TheJSurfer     " -ForegroundColor White
+    Write-Host "   Windows Safe Debloater & Optimizer - by TheJSurfer     " -ForegroundColor White
     Write-Host "   Safe Mode: Edge, MS Store & Core Apps are Protected!   " -ForegroundColor Green
     Write-Host "==========================================================" -ForegroundColor Cyan
     Write-Host ""
