@@ -10,6 +10,7 @@ if (!$UserProfile) { $UserProfile = $env:USERPROFILE }
 if (!$UserTemp) { $UserTemp = $env:TEMP }
 if (!$UserLocalAppData) { $UserLocalAppData = $env:LOCALAPPDATA }
 $UserHive = "Registry::HKEY_USERS\$UserSid"
+$ProgressPreference = 'SilentlyContinue'
 $PassArgs = "-TrustedInstaller -UserSid '$UserSid' -UserProfile '$UserProfile' -UserTemp '$UserTemp' -UserLocalAppData '$UserLocalAppData'"
 
 # First: install gsudo (gerardog.gsudo) from winget, then relaunch as TrustedInstaller (gsudo --ti)
@@ -61,7 +62,7 @@ function Create-RestorePoint {
     Write-Host "[*] Creating a System Restore Point for safety..." -ForegroundColor Yellow
     try {
         Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction Stop
-        Checkpoint-Computer -Description "TheJSurfer_Optimizer_Backup" -RestorePointType "MODIFY_SETTINGS" -ErrorAction Stop
+        Checkpoint-Computer -Description "TheJSurfer_Optimizer_Backup" -RestorePointType "MODIFY_SETTINGS" -ErrorAction Stop | Out-Null
         Write-Host "[+] Restore Point created successfully!" -ForegroundColor Green
     } catch {
         Write-Host "NOTE: Restore Point FAILED - continuing without a backup!" -ForegroundColor Red
@@ -97,8 +98,8 @@ function Remove-Bloatware {
     $Provisioned = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue
     foreach ($App in $BloatApps) {
         Write-Host " -> Checking $App..." -ForegroundColor Gray
-        Get-AppxPackage -Name $App -AllUsers -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue
-        $Provisioned | Where-Object DisplayName -EQ $App | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue
+        Get-AppxPackage -Name $App -AllUsers -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue | Out-Null
+        $Provisioned | Where-Object DisplayName -EQ $App | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Out-Null
     }
     Write-Host "[+] Bloatware cleanup completed! (Edge & MS Store untouched)" -ForegroundColor Green
 }
