@@ -16,7 +16,7 @@ Open **PowerShell** and run this one command:
 irm https://raw.githubusercontent.com/TheJSurfer/debloat/main/install.ps1 | iex
 ```
 
-This downloads `debloat.ps1` to `%LOCALAPPDATA%\debloat` and starts it right away. The tool asks for **Administrator** approval, because removing apps and changing telemetry settings needs it. Run the command again any time to get the latest version.
+This downloads `debloat.ps1` to `%LOCALAPPDATA%\debloat` and starts it right away. First it installs **gsudo** (`gerardog.gsudo`) from winget and relaunches itself as TrustedInstaller (`gsudo --ti`); if that fails it shows a red note and continues in normal Administrator mode. Run the command again any time to get the latest version.
 
 ## How to Use
 

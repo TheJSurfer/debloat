@@ -71,7 +71,7 @@
       <code id="irm-cmd">irm https://raw.githubusercontent.com/TheJSurfer/debloat/main/install.ps1 | iex</code>
       <button onclick="copyCmd(this)">Copy</button>
     </div>
-    <p>This downloads <code class="inline">debloat.ps1</code> to <code class="inline">%LOCALAPPDATA%\debloat</code> and starts it right away. The tool asks for <strong>Administrator</strong> approval, because removing apps and changing telemetry settings needs it. Run the command again any time to get the latest version.</p>
+    <p>This downloads <code class="inline">debloat.ps1</code> to <code class="inline">%LOCALAPPDATA%\debloat</code> and starts it right away. First it installs <strong>gsudo</strong> (<code class="inline">gerardog.gsudo</code>) from winget and relaunches itself as TrustedInstaller (<code class="inline">gsudo --ti</code>); if that fails it shows a red note and continues in normal Administrator mode. Run the command again any time to get the latest version.</p>
   </section>
 
   <section>

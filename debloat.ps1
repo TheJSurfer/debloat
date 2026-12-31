@@ -4,10 +4,33 @@
 # License: GNU GPL v3.0
 # ==============================================================================
 
-# Check for Administrator Privileges
+param([switch]$TrustedInstaller)
+
+# First: install gsudo (gerardog.gsudo) from winget, then relaunch as TrustedInstaller (gsudo --ti)
+if (!$TrustedInstaller) {
+    $gsudo = Get-Command gsudo -ErrorAction SilentlyContinue
+    if (!$gsudo) {
+        Write-Host "Installing gsudo from winget..." -ForegroundColor Yellow
+        try {
+            winget install --id gerardog.gsudo -e --accept-source-agreements --accept-package-agreements --silent
+            $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
+            $gsudo = Get-Command gsudo -ErrorAction SilentlyContinue
+            if (!$gsudo -and (Test-Path "$env:ProgramFiles\gsudo\gsudo.exe")) { $gsudo = [pscustomobject]@{ Source = "$env:ProgramFiles\gsudo\gsudo.exe" } }
+        } catch { $gsudo = $null }
+    }
+    if ($gsudo) {
+        Write-Host "Relaunching as TrustedInstaller (gsudo --ti)..." -ForegroundColor Yellow
+        & $gsudo.Source --ti powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSCommandPath" -TrustedInstaller
+        exit
+    } else {
+        Write-Host "NOTE: gsudo install failed - continuing with normal Administrator mode." -ForegroundColor Red
+    }
+}
+
+# Check for Administrator Privileges (fallback if gsudo failed)
 if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host "Requesting Administrator privileges..." -ForegroundColor Yellow
-    Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
+    Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -TrustedInstaller" -Verb RunAs
     exit
 }
 
@@ -22,9 +45,13 @@ function Show-Header {
 
 function Create-RestorePoint {
     Write-Host "[*] Creating a System Restore Point for safety..." -ForegroundColor Yellow
-    Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
-    Checkpoint-Computer -Description "TheJSurfer_Optimizer_Backup" -RestorePointType "MODIFY_SETTINGS" -ErrorAction SilentlyContinue
-    Write-Host "[+] Restore Point created successfully!" -ForegroundColor Green
+    try {
+        Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction Stop
+        Checkpoint-Computer -Description "TheJSurfer_Optimizer_Backup" -RestorePointType "MODIFY_SETTINGS" -ErrorAction Stop
+        Write-Host "[+] Restore Point created successfully!" -ForegroundColor Green
+    } catch {
+        Write-Host "NOTE: Restore Point FAILED - continuing without a backup!" -ForegroundColor Red
+    }
     Start-Sleep -Seconds 1
 }
 
@@ -115,8 +142,20 @@ function Restore-Defaults {
     Write-Host "`n[*] Restoring Default Windows Telemetry..." -ForegroundColor Yellow
     Set-Service -Name "DiagTrack" -StartupType Automatic -ErrorAction SilentlyContinue
     Start-Service -Name "DiagTrack" -ErrorAction SilentlyContinue
-    Remove-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" -Name "AllowTelemetry" -ErrorAction SilentlyContinue
-    Remove-ItemProperty -Path "HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer" -Name "DisableSearchBoxSuggestions" -ErrorAction SilentlyContinue
+    Set-Service -Name "dmwappushservice" -StartupType Manual -ErrorAction SilentlyContinue
+    $UndoRegs = @(
+        @{Path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection"; Name="AllowTelemetry"},
+        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo"; Name="Enabled"},
+        @{Path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"; Name="PublishUserActivities"},
+        @{Path="HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"; Name="UploadUserActivities"},
+        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Privacy"; Name="TailoredExperiencesWithDiagnosticDataEnabled"},
+        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name="SubscribedContent-338388Enabled"},
+        @{Path="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name="SubscribedContent-338389Enabled"},
+        @{Path="HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer"; Name="DisableSearchBoxSuggestions"}
+    )
+    foreach ($Reg in $UndoRegs) {
+        Remove-ItemProperty -Path $Reg.Path -Name $Reg.Name -ErrorAction SilentlyContinue
+    }
     Write-Host "[+] Default settings restored!" -ForegroundColor Green
 }
 
