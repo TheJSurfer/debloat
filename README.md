@@ -16,7 +16,7 @@ Open **PowerShell** and run this one command:
 irm https://raw.githubusercontent.com/TheJSurfer/debloat/main/install.ps1 | iex
 ```
 
-This downloads `debloat.ps1` to `%LOCALAPPDATA%\debloat` and starts it right away. First it installs **gsudo** (`gerardog.gsudo`) from winget and relaunches itself as TrustedInstaller (`gsudo --ti`); if that fails it shows a red note and continues in normal Administrator mode. Run the command again any time to get the latest version.
+This downloads `debloat.ps1` to `%LOCALAPPDATA%\debloat` and starts it right away. First it installs **gsudo** (`gerardog.gsudo`) from winget and relaunches itself as TrustedInstaller (`gsudo --ti`); it then opens its own TrustedInstaller window with the menu. If gsudo or TrustedInstaller fails, it shows a short red note and exits - it never runs in a weaker mode. Run the command again any time to get the latest version.
 
 ## How to Use
 
@@ -48,7 +48,7 @@ Only safe-to-delete bloatware, for example: Bing News/Weather/Sports/Finance, Ge
 
 - Windows 10 / 11
 - PowerShell (already included in Windows)
-- Administrator approval (the tool requests it automatically)
+- Administrator approval for the UAC prompt (gsudo is installed from winget on first run)
 
 ## Repository
 

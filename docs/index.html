@@ -60,6 +60,8 @@
       <li>Disables telemetry, ads &amp; tracking</li>
       <li>Cleans temp, prefetch &amp; cache</li>
       <li>Undo option for telemetry</li>
+      <li>Runs as TrustedInstaller in its own window</li>
+      <li>Red note and clean exit if anything fails</li>
       <li>Interactive menu, beginner-friendly</li>
     </ul>
   </section>
@@ -71,13 +73,13 @@
       <code id="irm-cmd">irm https://raw.githubusercontent.com/TheJSurfer/debloat/main/install.ps1 | iex</code>
       <button onclick="copyCmd(this)">Copy</button>
     </div>
-    <p>This downloads <code class="inline">debloat.ps1</code> to <code class="inline">%LOCALAPPDATA%\debloat</code> and starts it right away. First it installs <strong>gsudo</strong> (<code class="inline">gerardog.gsudo</code>) from winget and relaunches itself as TrustedInstaller (<code class="inline">gsudo --ti</code>); if that fails it shows a red note and continues in normal Administrator mode. Run the command again any time to get the latest version.</p>
+    <p>This downloads <code class="inline">debloat.ps1</code> to <code class="inline">%LOCALAPPDATA%\debloat</code> and starts it right away. First it installs <strong>gsudo</strong> (<code class="inline">gerardog.gsudo</code>) from winget and relaunches itself as TrustedInstaller (<code class="inline">gsudo --ti</code>); it then opens its own TrustedInstaller window with the menu. If gsudo or TrustedInstaller fails, it shows a short red note and exits - it never runs in a weaker mode. Run the command again any time to get the latest version.</p>
   </section>
 
   <section>
     <h2>How to Use</h2>
     <ol>
-      <li>Run the Quick Start command above and approve the Administrator prompt.</li>
+      <li>Run the Quick Start command above, approve the UAC prompt, and wait for the new TrustedInstaller window with the menu.</li>
       <li>Pick an option from the menu:
         <ul>
           <li><code class="inline">1</code> Run All — Restore Point + Debloat + Telemetry + Cache Clean <strong>[Recommended]</strong></li>
@@ -108,7 +110,7 @@
     <ul>
       <li>Windows 10 / 11</li>
       <li>PowerShell (already included in Windows)</li>
-      <li>Administrator approval (requested automatically)</li>
+      <li>Administrator approval for the UAC prompt (gsudo is installed from winget on first run)</li>
     </ul>
   </section>
 
