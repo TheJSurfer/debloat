@@ -16,4 +16,6 @@ try {
 }
 
 Write-Host "Starting... (Administrator approval will be requested)" -ForegroundColor Green
-cmd.exe /k powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$file"
+$bat = Join-Path $env:TEMP "debloat-run.bat"
+Set-Content -Path $bat -Value "@echo off`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$file`"`r`npause`r`n" -Encoding ASCII
+cmd.exe /k "$bat"

@@ -42,7 +42,10 @@ if (!$TrustedInstaller) {
     }
     if ($gsudoExe) {
         Write-Host "Relaunching as TrustedInstaller (gsudo --ti cmd)..." -ForegroundColor Yellow
-        & $gsudoExe --ti cmd.exe /k powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$PSCommandPath' $PassArgs"
+        $bat = Join-Path $env:TEMP "debloat-ti.bat"
+        $batContent = "@echo off`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -TrustedInstaller -UserSid `"$UserSid`" -UserProfile `"$UserProfile`" -UserTemp `"$UserTemp`" -UserLocalAppData `"$UserLocalAppData`"`r`npause`r`n"
+        Set-Content -Path $bat -Value $batContent -Encoding ASCII
+        & $gsudoExe --ti cmd.exe /k "$bat"
         if ($LASTEXITCODE -eq 999) {
             Write-Host "NOTE: gsudo --ti failed. This tool must run as TrustedInstaller - exiting." -ForegroundColor Red
             Pause; exit
