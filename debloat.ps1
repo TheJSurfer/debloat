@@ -13,25 +13,36 @@ $UserHive = "Registry::HKEY_USERS\$UserSid"
 $ProgressPreference = 'SilentlyContinue'
 $PassArgs = "-TrustedInstaller -UserSid '$UserSid' -UserProfile '$UserProfile' -UserTemp '$UserTemp' -UserLocalAppData '$UserLocalAppData'"
 
+function Get-GsudoExe {
+    # Find the real gsudo.exe (Get-Command gsudo can return the gsudoModule, whose Source is not a path)
+    $candidates = @(
+        "$env:ProgramFiles\gsudo\gsudo.exe",
+        "${env:ProgramFiles(x86)}\gsudo\gsudo.exe",
+        "C:\ProgramData\chocolatey\bin\gsudo.exe",
+        "$env:USERPROFILE\scoop\shims\gsudo.exe"
+    )
+    foreach ($c in $candidates) { if (Test-Path $c) { return $c } }
+    $cmd = Get-Command gsudo.exe -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Path -and (Test-Path $cmd.Path)) { return $cmd.Path }
+    $found = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter gsudo.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) { return $found.FullName }
+    return $null
+}
+
 # First: install gsudo (gerardog.gsudo) from winget, then relaunch as TrustedInstaller (gsudo --ti)
 if (!$TrustedInstaller) {
-    $gsudo = Get-Command gsudo -ErrorAction SilentlyContinue
-    if (!$gsudo) {
+    $gsudoExe = Get-GsudoExe
+    if (!$gsudoExe) {
         Write-Host "Installing gsudo from winget..." -ForegroundColor Yellow
         try {
             winget install --id gerardog.gsudo -e --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity
             $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
-            $gsudo = Get-Command gsudo -ErrorAction SilentlyContinue
-            if (!$gsudo -and (Test-Path "$env:ProgramFiles\gsudo\gsudo.exe")) { $gsudo = [pscustomobject]@{ Source = "$env:ProgramFiles\gsudo\gsudo.exe" } }
-        } catch { $gsudo = $null }
+        } catch {}
+        $gsudoExe = Get-GsudoExe
     }
-    if (!$gsudo) {
-        $found = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter gsudo.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($found) { $gsudo = [pscustomobject]@{ Source = $found.FullName } }
-    }
-    if ($gsudo) {
+    if ($gsudoExe) {
         Write-Host "Relaunching as TrustedInstaller (gsudo --ti cmd)..." -ForegroundColor Yellow
-        & $gsudo.Source --ti cmd.exe /k powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$PSCommandPath' $PassArgs"
+        & $gsudoExe --ti cmd.exe /k powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$PSCommandPath' $PassArgs"
         if ($LASTEXITCODE -eq 999) {
             Write-Host "NOTE: gsudo --ti failed. This tool must run as TrustedInstaller - exiting." -ForegroundColor Red
             Pause; exit
