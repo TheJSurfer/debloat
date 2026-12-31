@@ -11,7 +11,6 @@ if (!$UserTemp) { $UserTemp = $env:TEMP }
 if (!$UserLocalAppData) { $UserLocalAppData = $env:LOCALAPPDATA }
 $UserHive = "Registry::HKEY_USERS\$UserSid"
 $ProgressPreference = 'SilentlyContinue'
-$PassArgs = "-TrustedInstaller -UserSid '$UserSid' -UserProfile '$UserProfile' -UserTemp '$UserTemp' -UserLocalAppData '$UserLocalAppData'"
 
 function Get-GsudoExe {
     # Find the real gsudo.exe (Get-Command gsudo can return the gsudoModule, whose Source is not a path)
@@ -56,12 +55,6 @@ if (!$TrustedInstaller) {
     }
 }
 
-# Check for Administrator Privileges (fallback if gsudo failed)
-if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Host "Requesting Administrator privileges..." -ForegroundColor Yellow
-    Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -Command `"& '$PSCommandPath' $PassArgs`"" -Verb RunAs
-    exit
-}
 
 function Show-Header {
     Clear-Host
